@@ -129,8 +129,11 @@ button.row:active,.front:active{background:var(--fill)}
 .btn.no{background:var(--fill);color:var(--red)}
 .btn.sec{background:var(--fill);color:var(--tint)}
 .btn:disabled{opacity:.35}
-nav{display:grid;grid-template-columns:repeat(3,1fr)}
-.tab{min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:500;color:var(--label2);position:relative}
+nav{display:grid;grid-template-columns:repeat(3,1fr);position:relative;touch-action:pan-y}
+.pill{position:absolute;top:4px;bottom:4px;left:8px;width:calc(100% / 3 - 16px);border-radius:999px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--glassLine);transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .2s;pointer-events:none}
+nav.drag .pill{transition:none}
+main{touch-action:pan-y}
+.tab{z-index:1;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:500;color:var(--label2);position:relative}
 .tab svg.i{width:26px;height:26px;stroke-width:1.8}
 .tab[aria-current=page]{color:var(--tint)}
 .tab .bd{position:absolute;top:3px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px;animation:pop .3s}
@@ -218,6 +221,8 @@ canvas#cf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 .screen{animation:slide .32s cubic-bezier(.2,.8,.2,1)}
 .screen.tabsw{animation:fade .25s ease-out}
 @keyframes slide{from{opacity:0;transform:translateX(24px)}}
+@keyframes slideL{from{opacity:0;transform:translateX(-24px)}}
+.screen.fromL{animation:slideL .32s cubic-bezier(.2,.8,.2,1)}
 li.new{animation:fade .4s ease-out}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -247,7 +252,7 @@ li.new{animation:fade .4s ease-out}
   <main id="main"></main>
   <div class="dock glass">
     <div class="acts" id="acts"></div>
-    <nav aria-label="Hauptbereiche">
+    <nav aria-label="Hauptbereiche" id="nav"><span class="pill" id="pill"></span>
       <button class="tab" data-tab="haushalt"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Haushalt</button>
       <button class="tab" data-tab="bedarf"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>Bedarf</button>
       <button class="tab" data-tab="liste"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>Einkauf</button>
@@ -321,7 +326,8 @@ const listSum=()=>S.list.reduce((s,i)=>s+i.qty*(i.price||0),0);
 function toast(t,undo){const el=$('toast');el.innerHTML=`<span>${esc(t)}</span>${undo?'<button id="undo">Rückgängig</button>':''}`;el.classList.add('on');
   if(undo)$('undo').onclick=()=>{undo();el.classList.remove('on')};clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('on'),undo?4000:2200)}
 function go(s){if(s!==screen)hist.push(screen);screen=s;anim='';render();scrollTo(0,0)}
-function tab(s){hist=[];pick=false;if(s!==screen){screen=s;saveState=null}anim='tabsw';render();scrollTo(0,0)}
+const TABS=['haushalt','bedarf','liste'];
+function tab(s,a){hist=[];pick=false;if(s!==screen){screen=s;saveState=null}anim=a||'tabsw';render();scrollTo(0,0)}
 
 /* ---------- Screens: {h: Inhalt, d: Aktionsleiste} ---------- */
 const V={
@@ -479,6 +485,7 @@ function render(){
   $('plus').hidden=screen!=='haushalt';
   $('plus').setAttribute('aria-label',isEv()?'Neuer Artikel':'Neues Produkt');
   const t=tabOf[screen];
+  const pl=$('pill');pl.style.transform=`translateX(calc(${TABS.indexOf(t)} * (100% + 16px)))`;pl.style.opacity=TABS.includes(screen)?'1':'.5';
   document.querySelectorAll('.tab').forEach(b=>{
     b.removeAttribute('aria-current');if(b.dataset.tab===t)b.setAttribute('aria-current','page');
     const c=b.dataset.tab==='liste'?S.list.length:b.dataset.tab==='bedarf'?(isEv()?0:low().length):0;
@@ -598,7 +605,7 @@ function tutorial(){
   const sl=[
     {h:'Bestand auf einen Blick',p:'Die Ampel links zeigt, was reicht, knapp wird oder leer ist.',ill:`<div class="mini"><div><i class="g"></i>Reis<span>3/1</span></div><div><i class="y"></i>Milch<span>1/2</span></div><div><i class="r"></i>Nudeln<span>0/1</span></div></div>`},
     {h:'Ein Tipp – fertig geplant',p:'„Bedarf prüfen“ setzt alles Fehlende auf die Einkaufsliste. Auch für Events.',ill:`<div class="empty" style="padding:0"><div class="bigic" style="background:var(--tint);width:96px;height:96px">${ic('check')}</div></div>`},
-    {h:'Im Laden einfach wischen',p:'Nach rechts: gekauft. Nach links: fehlt. Der Bestand ändert sich erst beim Bestätigen.',ill:`<div class="mini" style="width:200px;transform:rotate(-6deg)"><div style="justify-content:center;padding:22px;font-size:20px">Milch</div><div style="justify-content:space-between;color:var(--label2)"><span style="margin:0;color:var(--red)">← fehlt</span><span style="color:var(--green)">gekauft →</span></div></div>`}];
+    {h:'Im Laden einfach wischen',p:'Im Laden: rechts gekauft, links fehlt. Und zwischen den Reitern wechselst du ebenfalls per Wischen.',ill:`<div class="mini" style="width:200px;transform:rotate(-6deg)"><div style="justify-content:center;padding:22px;font-size:20px">Milch</div><div style="justify-content:space-between;color:var(--label2)"><span style="margin:0;color:var(--red)">← fehlt</span><span style="color:var(--green)">gekauft →</span></div></div>`}];
   const el=document.createElement('div');el.className='tut';el.setAttribute('role','dialog');el.setAttribute('aria-label','Einführung');
   el.innerHTML=`<div class="pane glass"><div class="slides" id="slides">${sl.map(s=>`<div class="sl"><div class="ill">${s.ill}</div><h2>${s.h}</h2><p>${s.p}</p></div>`).join('')}</div>
   <div class="dots">${sl.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>
@@ -622,10 +629,19 @@ document.addEventListener('pointerdown',e=>{
   if(front){const li=front.closest('.sw');g={k:'row',li,el:front,x0:e.clientX,y0:e.clientY,base:li.classList.contains('open')?-88:0,on:false}}
   else if(card)g={k:'card',el:card,x0:e.clientX,y0:e.clientY,on:false};
   else if(dz&&!e.target.closest('button'))g={k:'sheet',el:$('sheet'),x0:e.clientX,y0:e.clientY,on:false};
+  else if(!sheet&&TABS.includes(screen)&&!document.querySelector('.tut')&&(e.target.closest('main')||e.target.closest('nav'))&&!e.target.closest('.chips,input,.toolbar'))
+    g={k:'page',x0:e.clientX,y0:e.clientY,on:false,nav:!!e.target.closest('nav'),idx:TABS.indexOf(screen),sec:$('main').firstElementChild};
   else g=null;
 });
 document.addEventListener('pointermove',e=>{
   if(!g)return;const dx=e.clientX-g.x0,dy=e.clientY-g.y0;
+  if(g.k==='page'){
+    if(!g.on){if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.3){g.on=true;closeOpen();$('nav').classList.add('drag');g.sec.style.animation='none'}else{if(Math.abs(dy)>12)g=null;return}}
+    let fwd=g.nav?dx:-dx;const t=g.idx+(fwd>0?1:-1);if(t<0||t>2)fwd*=.25;g.fwd=fwd;
+    const W=$('main').clientWidth,mv=g.nav?-fwd*3:-fwd;
+    g.sec.style.transform=`translateX(${Math.max(-W,Math.min(W,mv*.9))}px)`;g.sec.style.opacity=String(1-Math.min(.5,Math.abs(mv)/(W*1.4)));
+    $('pill').style.transform=`translateX(calc(${g.idx} * (100% + 16px) + ${Math.max(-W/3,Math.min(W/3,(g.nav?fwd:fwd/3)))}px))`;
+    return}
   if(!g.on){if(g.k==='sheet'?Math.abs(dy)>6:(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)))g.on=true;else if(g.k!=='sheet'&&Math.abs(dy)>10){g=null;return}else return;
     if(g.k==='row'){closeOpen(g.li);g.li.classList.add('drag')}else g.el.classList.add('drag')}
   if(g.k==='row'){const hasR=!!g.li.dataset.swr;let x=g.base+dx;x=Math.min(hasR?140:0,Math.max(-140,x));g.x=x;g.li.dataset.dir=x<0?'r':'l';g.el.style.transform=`translateX(${x}px)`}
@@ -635,6 +651,10 @@ document.addEventListener('pointermove',e=>{
 });
 const endG=()=>{
   if(!g||!g.on){g=null;return}suppress=true;setTimeout(()=>suppress=false,60);const k=g;g=null;
+  if(k.k==='page'){$('nav').classList.remove('drag');const t=k.idx+(k.fwd>0?1:-1),thr=k.nav?30:70;
+    if(Math.abs(k.fwd)>thr&&t>=0&&t<=2){if(navigator.vibrate)try{navigator.vibrate(8)}catch(e){}tab(TABS[t],t>k.idx?'':'fromL')}
+    else{k.sec.style.transition='transform .3s cubic-bezier(.2,.8,.2,1),opacity .3s';k.sec.style.transform='';k.sec.style.opacity='';const p=$('pill');p.style.transform=`translateX(calc(${k.idx} * (100% + 16px)))`}
+    return}
   if(k.k==='row'){k.li.classList.remove('drag');
     if(k.x<-60){k.li.classList.add('open');k.el.style.transform='translateX(-88px)'}
     else{k.li.classList.remove('open');k.el.style.transform='';if(k.x>80&&k.li.dataset.swr){const [a,...p]=k.li.dataset.swr.split(':');act[a](...p)}setTimeout(()=>delete k.li.dataset.dir,260)}}
